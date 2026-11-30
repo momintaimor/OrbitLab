@@ -1,0 +1,13 @@
+name: Java physics tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: mkdir -p build/classes && javac -d build/classes src/orbitlab/*.java tests/orbitlab/*.java
+      - run: java -cp build/classes orbitlab.EngineTest
