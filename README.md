@@ -1,247 +1,48 @@
+# OrbitLab v2.0
 
-# OrbitLab
+A desktop gravity simulator that makes the **accuracy and performance trade-offs** visible. OrbitLab v2 keeps the original scenarios, Euler and Velocity Verlet, trails, zoom, collisions, custom bodies, and CSV snapshots. It adds a deterministic parallel force solver, a seeded 256-body swarm, a visible physics-time readout, and a reproducible benchmark.
 
-![Java](https://img.shields.io/badge/Java-17%2B-orange)
-![Version](https://img.shields.io/badge/version-1.1-blue)
-![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![CI](https://github.com/momintaimor/OrbitLab/actions/workflows/ci.yml/badge.svg)
+[Benchmark showcase and desktop download](https://orbitlab-v2-benchmarks.mattekiwi5.chatgpt.site)
 
-**Interactive N-Body Gravitational Simulation Engine**
+## Open it on Windows
 
-OrbitLab is a desktop gravitational simulation engine built in Java, designed to explore orbital mechanics, numerical integration, and computational physics through an interactive visualization environment.
+1. Extract this folder. Keep `Start-OrbitLab.cmd` beside `OrbitLab-v2.0.jar`.
+2. Double-click **Start-OrbitLab.cmd**. It uses Java 17 or newer; Java 21 works. If Windows reports that Java is missing, open a PowerShell window where `java -version` works and use the command below.
+3. Try **Earth–Sun** with *Verlet* and then *Euler*, resetting the scenario before each. Watch energy drift. Then try **Performance swarm** and **Run solver benchmark**. The benchmark runs on a separate seeded scene without modifying your current scene.
 
-![OrbitLab Simulation](orbitlab-preview.png)
-
-## Overview
-
-OrbitLab simulates gravitational interactions between celestial bodies using Newtonian mechanics. Users can explore orbital dynamics, create custom celestial bodies, compare numerical integration algorithms, and monitor physical quantities in real time.
-
-The application is built with Java Swing and requires no external dependencies.
-
-## Key Features
-
-- Real-time N-body gravitational simulation
-- Velocity Verlet and explicit Euler integration
-- Interactive orbital trajectory visualization
-- Inner solar system, Earth-Sun, and binary star scenarios
-- Custom celestial body creation
-- Adjustable simulation speed and zoom
-- Pause, resume, and reset controls
-- Real-time energy and angular momentum telemetry
-- Inelastic collision detection and merging
-- CSV simulation data export
-- Automated numerical regression tests
-- GitHub Actions continuous integration
-
-## Technology Stack
-
-| Technology | Application |
-|---|---|
-| Java 17+ | Core application |
-| Java Swing | Graphical user interface |
-| Object-Oriented Programming | Software architecture |
-| Newtonian Mechanics | Physical simulation |
-| Numerical Integration | Motion calculations |
-| GitHub Actions | Continuous integration |
-| CSV | Scientific data export |
-
-## Mathematical Foundation
-
-The gravitational interaction between celestial bodies follows Newton's law of universal gravitation:
-
-$$
-F = G\frac{m_1m_2}{r^2}
-$$
-
-The simulation calculates the acceleration of each body based on the gravitational influence of all other bodies.
-
-The engine uses astronomical units, solar masses, and Julian years, with the gravitational constant approximated by:
-
-$$
-G = 4\pi^2
-$$
-
-A gravitational softening length of 0.0001 AU reduces singular behavior during close encounters.
-
-The simulation uses a fixed timestep of 0.00025 years.
-
-## Numerical Integration
-
-OrbitLab implements two numerical integration methods.
-
-### Explicit Euler
-
-A first-order numerical integration method that provides a baseline for comparing computational accuracy and stability.
-
-### Velocity Verlet
-
-A second-order integration method that provides improved long-term energy conservation for orbital simulations.
-
-## Numerical Performance
-
-The following results were measured after one simulated Earth year for a nearly circular Earth-Sun orbit.
-
-| Integration Method | Relative Energy Error |
-|---|---:|
-| Explicit Euler | 1.90% |
-| Velocity Verlet | 9.15 × 10⁻¹³% |
-
-These measurements represent final energy errors for the specific test scenario, rather than universal accuracy guarantees.
-
-## Software Architecture
-
-```mermaid
-flowchart TD
-    A[User Interface] --> B[Simulation Engine]
-    B --> C[Celestial Bodies]
-    B --> D[Gravitational Calculations]
-    D --> E[Numerical Integration]
-    E --> F[Updated Physical State]
-    F --> A
-    B --> G[Collision Detection]
-    B --> H[Scientific Telemetry]
-    H --> I[CSV Export]
+```powershell
+java -jar .\OrbitLab-v2.0.jar
+java -jar .\OrbitLab-v2.0.jar --benchmark 768 21
+java -jar .\OrbitLab-v2.0.jar --benchmark 768 21 --csv > my-orbitlab-benchmark.csv
 ```
 
-The application separates physical state, numerical computation, and graphical rendering.
+On macOS/Linux use `java -jar OrbitLab-v2.0.jar`; running the Swing UI needs a desktop. The benchmark also runs in headless environments. `showcase.html` opens in an ordinary browser without Java and shows recorded data, **not a browser simulation**. For a local-only sharing option, this archive needs no account or service.
 
-| Class | Responsibility |
-|---|---|
-| Body.java | Celestial body properties and physical state |
-| Engine.java | Gravity, numerical integration, collisions, and diagnostics |
-| Main.java | Graphical rendering, user interaction, and simulation controls |
-| EngineTest.java | Automated numerical regression tests |
+## What each solver does
 
-## Project Structure
+| Solver | Method |
+| --- | --- |
+| **Pairwise (classic)** | Evaluate each unordered pair once and apply its contributions to both bodies. This is the solver from v1 and remains the default for small scenes. |
+| **Row kernel (serial)** | Each target body accumulates every other source in a fixed order, in a single thread. |
+| **Row kernel (parallel)** | Snapshot coordinates and masses. A bounded Fork/Join pool (up to eight workers) divides targets into disjoint ranges. Each target sums sources in exactly the same order as serial, so scheduling does not change arithmetic order. Tiny workloads fall back to serial rows. |
 
-```text
-OrbitLab/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-├── src/
-│   └── orbitlab/
-│       ├── Body.java
-│       ├── Engine.java
-│       └── Main.java
-├── tests/
-│   └── orbitlab/
-│       └── EngineTest.java
-├── .gitignore
-├── OrbitLab.jar
-├── orbitlab-preview.png
-└── README.md
-```
+All three methods are still **O(N²)**. Row kernels compute both directions instead of reusing a pair; the serial-vs-parallel row comparison isolates scheduling and concurrency, while classic pairwise is included as a separate baseline. Units are astronomical units, solar masses, and Julian years. The physics is a softened 2D Newtonian model, not an astronomical ephemeris.
 
-## Getting Started
+## Measured here
 
-### Requirements
+Recorded on Linux x86-64, OpenJDK 21, in a shared compute environment, with an eight-worker cap and synthetic seed 42. The benchmark warms the kernels, rotates execution order, and records median wall time per **force evaluation**, including snapshot/task overhead but excluding UI, collision handling, and integration. Each row below used 21 timed samples. These are measured examples, not claims about your laptop.
 
-- Java Development Kit 17 or later
-- Windows, macOS, or Linux
+| Bodies | Classic ms | Serial rows ms | Parallel rows ms | Row speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 0.0166 | 0.0233 | 0.0654 | 0.36× |
+| 256 | 0.3427 | 0.2680 | 0.2991 | 0.90× |
+| 768 | 1.4362 | 2.3888 | 0.7678 | 3.11× |
+| 1536 | 5.7158 | 9.5724 | 2.6263 | 3.64× |
 
-### Run the Application
+The two row solvers were bitwise identical on every measured workload; maximum absolute force difference was **0 AU/yr²**. A test also compared the exact positions, velocities, energy, and angular momentum after 45 Velocity Verlet steps for a 96-body scene. At small N, scheduling costs more than it saves. At large N the same independent work can be shared effectively.
 
-Clone the repository:
+## Build and test
 
-```sh
-git clone https://github.com/momintaimor/OrbitLab.git
-cd OrbitLab
-```
+You need a Java **17+ JDK** (not only a runtime) for building source. On Windows run `Build-OrbitLab.cmd`; on macOS/Linux run `sh build.sh`. Both compile in Java 17 mode, run the original five checks plus three new checks, and produce the executable JAR. The packaged JAR was compiled to Java 17 class-file format and verified on OpenJDK 21 through the real command-line entry point. The verification environment did not provide a usable display for launching Swing, so the graphical window itself has not been launch-tested here.
 
-Launch the application:
-
-```sh
-java -jar OrbitLab.jar
-```
-
-### Build from Source
-
-```sh
-javac -d build/classes src/orbitlab/Body.java src/orbitlab/Engine.java src/orbitlab/Main.java
-```
-
-Run the compiled application:
-
-```sh
-java -cp build/classes orbitlab.Main
-```
-
-## Automated Testing
-
-The physics engine includes five automated regression checks:
-
-- Energy conservation
-- Angular momentum conservation
-- Earth orbital accuracy
-- Numerical integration comparison
-- Collision mass and momentum conservation
-
-Run the tests using:
-
-```sh
-javac -d build/classes src/orbitlab/Body.java src/orbitlab/Engine.java src/orbitlab/Main.java tests/orbitlab/EngineTest.java
-java -cp build/classes orbitlab.EngineTest
-```
-
-All five checks passed during verification with OpenJDK 21.
-
-The desktop application has also been manually tested on Windows, including simulation rendering and the v1.1 interface stability improvements.
-
-## Computational Complexity
-
-The current implementation evaluates pairwise gravitational interactions with a time complexity of:
-
-$$
-O(N^2)
-$$
-
-The graphical interface limits custom additions to 100 bodies.
-
-Future versions aim to improve scalability through spatial partitioning and more efficient gravitational approximation algorithms.
-
-## Limitations
-
-- The current simulation operates in two dimensions.
-- Initial planetary positions and velocities are illustrative, not astronomical ephemerides.
-- Celestial body display sizes are exaggerated.
-- Fixed-step integration may miss extremely fast close encounters.
-- Inelastic collision merging conserves mass and linear momentum but not kinetic energy or internal spin.
-- OrbitLab is an educational scientific computing application, not an operational spacecraft mission planner.
-
-## Development Roadmap
-
-### Version 1.1 — Current Release
-
-- [x] Newtonian gravity engine
-- [x] Interactive desktop visualization
-- [x] Multiple numerical integrators
-- [x] Collision detection
-- [x] Scientific telemetry
-- [x] Automated regression tests
-- [x] Interface stability improvements
-
-### Future Development
-
-- [ ] Hohmann transfer calculations
-- [ ] Spacecraft trajectory prediction
-- [ ] Adaptive numerical integration
-- [ ] Saved simulation scenarios
-- [ ] Barnes-Hut gravitational approximation
-- [ ] Three-dimensional visualization
-- [ ] NASA astronomical data integration
-- [ ] Parallel computation
-
-## Project Motivation
-
-OrbitLab combines my interests in physics, computational mathematics, and software engineering. The project explores how fundamental physical laws can be translated into numerical algorithms and interactive software.
-
-It reflects my background in competitive physics and my ongoing computer science education at DePauw University.
-
-## Author
-
-**Momin Taimoor**
-
-Computer Science | DePauw University
-
-GitHub: [momintaimor](https://github.com/momintaimor)
+Built on the existing OrbitLab v1.1.0 source (commit `12c416e`). MIT license.

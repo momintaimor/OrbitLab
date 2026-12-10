@@ -9,5 +9,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: mkdir -p build/classes && javac -d build/classes src/orbitlab/*.java tests/orbitlab/*.java
+      - run: mkdir -p build/classes && javac --release 17 -encoding UTF-8 -d build/classes src/orbitlab/*.java tests/orbitlab/*.java
       - run: java -cp build/classes orbitlab.EngineTest
+      - run: java -cp build/classes orbitlab.ParallelTest

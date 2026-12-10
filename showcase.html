@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="OrbitLab v2.0 reproducible force solver benchmark results.">
+<title>OrbitLab 2.0 | Force lab</title>
+<style>
+:root{color-scheme:dark;--night:#081628;--card:#10243c;--edge:#2a4160;--text:#e6efff;--muted:#b4cae5;--mint:#79f0d5;--blue:#89b4ff;--gold:#ffcf90;font:16px/1.55 system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 82% 0,#152e52,transparent 58%),var(--night);color:var(--text)}main{max-width:1000px;margin:auto;padding:clamp(19px,5vw,60px)}a{color:var(--mint)}header{padding-block:10px 18px;border-bottom:1px solid var(--edge);font-weight:780}header span{color:var(--mint);margin-right:12px}.kicker{font-size:.8rem;color:var(--mint);letter-spacing:.16em;font-weight:800;margin:30px 0 0}h1{font:700 clamp(2.7rem,8vw,5.6rem)/1 Georgia,serif;letter-spacing:-.065em;margin:8px 0 14px}h2,h3,p{overflow-wrap:anywhere}p{color:var(--muted)}.lead{max-width:52ch;font-size:1.08rem}.panel{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:clamp(15px,3vw,28px);margin:22px 0}.panel h2{margin:0}.head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.head label{display:flex;align-items:center;gap:8px;color:var(--text);font-weight:700}select{background:#122d4c;color:white;font:inherit;border:1px solid var(--edge);padding:6px 9px;border-radius:7px}.row{display:grid;grid-template-columns:minmax(90px,155px) minmax(60px,1fr) 78px;align-items:center;gap:8px;margin:13px 0}.track{height:15px;background:#1b3452;border-radius:999px;overflow:hidden}.track i{display:block;height:100%;min-width:2px;background:var(--blue);border-radius:999px}#pairwise{background:var(--gold)}#parallel{background:var(--mint)}.metrics,.foot{display:flex;gap:14px;flex-wrap:wrap;margin-block:18px 0}.metrics b{display:block;font-size:1.3rem;color:var(--mint)}.metrics div{flex:1;min-width:150px;border-top:1px solid var(--edge);padding-top:8px}.fine{font-size:.86rem}code{color:#c9defe;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.grid div{border:1px solid var(--edge);border-radius:10px;padding:12px}.grid h3{margin:0;font-size:1rem}.grid p{margin:4px 0}.foot a{font-weight:700}
+</style></head><body><main>
+<header><span>ORBITLAB 2.0</span> COMPUTATIONAL PHYSICS</header>
+<p class="kicker">SAME INITIAL CONDITIONS. SAME NUMBERS.</p><h1>When does parallel win?</h1>
+<p class="lead">Switch between measured workloads to see where concurrency helps, and where scheduling overhead gets in the way. Every measured serial/parallel result matched bit for bit.</p>
+<section class="panel" aria-labelledby="chart"><div class="head"><h2 id="chart">Force evaluation, median</h2><label>Bodies <select id="count"><option>64</option><option>256</option><option selected>768</option><option>1536</option></select></label></div>
+<p class="fine">Milliseconds per evaluation. Lower is better. Each workload uses a separate relative bar scale.</p>
+<div class="row"><span>Classic pairwise</span><div class="track" aria-hidden="true"><i id="pairwise"></i></div><strong id="pText">1.4362 ms</strong></div>
+<div class="row"><span>Serial rows</span><div class="track" aria-hidden="true"><i id="serial"></i></div><strong id="sText">2.3888 ms</strong></div>
+<div class="row"><span>Parallel rows</span><div class="track" aria-hidden="true"><i id="parallel"></i></div><strong id="mText">0.7678 ms</strong></div>
+<div class="metrics" aria-live="polite"><div><b id="speed">3.11×</b> Parallel vs. serial rows</div><div><b>0 AU/yr²</b> Max. row-kernel difference</div><div><b>21 samples</b> Per solver, after warmup</div></div>
+<p id="take" class="fine">At 768 bodies, parallel work outweighed scheduling overhead on this run.</p></section>
+<section class="panel"><h2>Why the results agree</h2><div class="grid">
+<div><h3>Snapshot</h3><p>The simulation copies positions and masses before sending work to the pool.</p></div>
+<div><h3>Split by target</h3><p>Each worker writes independent result rows. No shared accumulation and no locks per force.</p></div>
+<div><h3>Preserve order</h3><p>Each row sums source bodies in the same order regardless of which worker runs it.</p></div>
+</div><p class="fine">Recorded on Linux x86-64 with OpenJDK 21 and an eight-worker cap. All kernels are O(N²); the classic baseline evaluates each pair once. These numbers are evidence from one environment, not guaranteed speedups.</p></section>
+<p>Rerun on your machine: <code>java -jar OrbitLab-v2.0.jar --benchmark 768 21 --csv</code></p>
+<div class="foot"><a href="benchmark-results.csv">Measured CSV</a><a href="OrbitLab-v2.0.jar">Desktop JAR</a></div>
+</main><script>
+(() => {
+  const samples={64:[.01659434,.02332207,.06543145,.356435],256:[.342687,.268034,.299051,.896282],
+                 768:[1.436216,2.388793,.767757,3.111392],1536:[5.715810,9.572366,2.626261,3.644865]};
+  const el=id=>document.getElementById(id);
+  function draw() {
+    const n=el('count').value, vals=samples[n], longest=Math.max(...vals.slice(0,3));
+    ['pairwise','serial','parallel'].forEach((id,i)=>{
+      el(id).style.width=(100*vals[i]/longest)+'%'; el(['pText','sText','mText'][i]).textContent=vals[i].toFixed(4)+' ms';
+    });
+    el('speed').textContent=vals[3].toFixed(2)+'×';
+    el('take').textContent=vals[3]<1
+      ? 'At '+n+' bodies, scheduling overhead made the parallel kernel slower than serial rows on this run.'
+      : 'At '+n+' bodies, parallel work outweighed scheduling overhead on this run.';
+  }
+  el('count').addEventListener('change',draw);draw();
+})();
+</script></body></html>
